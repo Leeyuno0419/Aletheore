@@ -1,6 +1,7 @@
 # Fixture for ruby-yaml-unsafe-load-untrusted and ruby-yaml-load-untrusted.
-# Lines marked `# ruleid:` must be reported by that rule; `# ok:` lines must
-# stay silent for every rule in the file.
+# The line under a ruleid comment must be reported by the rule it names; the
+# line under an ok comment must stay silent for that rule. (Writing either
+# marker with its colon here makes `semgrep --test` read this as one.)
 
 def unsafe_load_from_params
   # ruleid: ruby-yaml-unsafe-load-untrusted
@@ -145,4 +146,130 @@ def unsafe_load_from_some_other_reader
   # Not a source in the list: only the request, files, STDIN, ENV and ARGV are.
   # ok: ruby-yaml-unsafe-load-untrusted
   YAML.unsafe_load(template.read)
+end
+
+# Through local variables, calls and interpolation inside one method. The first
+# is the example from #1479.
+def unsafe_load_through_a_local
+  data = params[:x]
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(data)
+end
+
+def psych_unsafe_load_of_a_file_through_a_local
+  raw = File.read(path)
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  Psych.unsafe_load(raw)
+end
+
+def unsafe_load_through_two_locals_and_a_call
+  body = request.body.read
+  document = body.strip
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(document)
+end
+
+def unsafe_load_through_strong_parameters
+  data = params.require(:import).permit(:yaml)[:yaml]
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(data)
+end
+
+def unsafe_load_through_a_decoder
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(Base64.decode64(cookies[:prefs]))
+end
+
+def unsafe_load_of_an_interpolated_document
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load("name: #{params[:name]}")
+end
+
+def unsafe_load_when_one_branch_is_the_request
+  data = if params[:inline] then params[:config] else File.read("default.yml") end
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(data)
+end
+
+def unsafe_load_inside_a_block
+  data = params[:x]
+  items.each do |item|
+    # ruleid: ruby-yaml-unsafe-load-untrusted
+    YAML.unsafe_load(data)
+  end
+end
+
+def unsafe_load_file_at_a_path_built_from_the_request
+  name = params[:name]
+  # ruleid: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load_file(File.join("configs", name))
+end
+
+def plain_load_through_an_instance_variable
+  @raw = request.raw_post
+  # ruleid: ruby-yaml-load-untrusted
+  YAML.load(@raw)
+end
+
+def unsafe_load_a_bundled_config_through_a_local
+  raw = File.read("config.yml")
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(raw)
+end
+
+def plain_load_a_bundled_config_through_a_local
+  raw = IO.read("config.yml")
+  # ok: ruby-yaml-load-untrusted
+  YAML.load(raw)
+end
+
+# `data` holds request data in unsafe_load_through_a_local, not here.
+def unsafe_load_a_local_of_the_same_name_in_another_method
+  data = "--- :ok\n"
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(data)
+end
+
+def unsafe_load_a_local_set_again_to_a_literal
+  data = params[:x]
+  data = "--- :ok\n"
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(data)
+end
+
+# Where a method argument came from is not followed.
+def unsafe_load_a_method_argument(data)
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(data)
+end
+
+# Only the document is the sink, not the keyword arguments.
+def unsafe_load_with_a_filename_from_the_request
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load("--- :ok\n", filename: params[:name])
+end
+
+# A document this program dumped holds request strings as quoted scalars.
+def unsafe_load_our_own_dump_of_request_data
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(YAML.dump(params[:prefs]))
+end
+
+def unsafe_load_our_own_to_yaml_of_request_data
+  prefs = params[:prefs].to_h
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(prefs.to_yaml)
+end
+
+# `request` and `params` as a method name and a keyword name are not the
+# request.
+def unsafe_load_a_response_body
+  response = http.request(Net::HTTP::Get.new(uri))
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(response.body)
+end
+
+def unsafe_load_a_rendered_template
+  # ok: ruby-yaml-unsafe-load-untrusted
+  YAML.unsafe_load(render(params: { id: 1 }))
 end
